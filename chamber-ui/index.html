@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Office Hours Chamber</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="stage" id="stage">
+      <div class="room" aria-hidden="true">
+        <div class="dome">
+          <span class="dome-ring r1"></span>
+          <span class="dome-ring r2"></span>
+          <span class="dome-ring r3"></span>
+        </div>
+        <div class="wall left">
+          <span class="strip s1"></span>
+          <span class="strip s2"></span>
+          <span class="panel p1"></span>
+          <span class="panel p2"><b>Z</b></span>
+          <span class="panel p3"></span>
+          <span class="pillar"></span>
+          <span class="console"></span>
+        </div>
+        <div class="wall right">
+          <span class="strip s1"></span>
+          <span class="strip s2"></span>
+          <span class="panel p1"></span>
+          <span class="panel p2"><b>S</b></span>
+          <span class="panel p3"></span>
+          <span class="pillar"></span>
+          <span class="console"></span>
+        </div>
+        <div class="floor">
+          <span class="floor-ring f1"></span>
+          <span class="floor-ring f2"></span>
+          <span class="floor-ring f3"></span>
+        </div>
+      </div>
+
+      <div class="chamber">
+        <div class="cap top">
+          <span class="halo"></span>
+          <span class="ring outer"></span>
+          <span class="ring mid"></span>
+          <span class="ring inner"></span>
+        </div>
+
+        <div class="tube">
+          <span class="glass-edge left"></span>
+          <span class="glass-edge right"></span>
+          <span class="glass-sheen"></span>
+          <span class="tube-ring t1"></span>
+          <span class="tube-ring t2"></span>
+        </div>
+
+        <div class="viewport" id="viewport">
+          <div class="solid" id="solid"></div>
+          <div class="laser" id="laser"></div>
+        </div>
+
+        <div class="cap bottom">
+          <span class="ring inner"></span>
+          <span class="ring mid"></span>
+          <span class="ring outer"></span>
+          <span class="base b1"></span>
+          <span class="base b2"></span>
+          <span class="base-lights"></span>
+          <span class="halo"></span>
+        </div>
+      </div>
+
+      <p class="readout" id="readout" aria-live="polite"></p>
+
+      <div class="controls">
+        <button class="initiate" id="initiate" type="button">Initiate</button>
+      </div>
+    </main>
+
+    <script src="faces.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
