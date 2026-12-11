@@ -1,5 +1,6 @@
 // One entry per dodecahedron face (12). Drop photos into ./faces/ and set `src`.
 // Missing or broken images fall back to a generated portrait placeholder.
+// Optional `persona` tells the harness how this mentor should behave in chat.
 window.CHAMBER_FACES = [
   { name: "Mentor 01", src: "faces/01.jpg" },
   { name: "Mentor 02", src: "faces/02.jpg" },

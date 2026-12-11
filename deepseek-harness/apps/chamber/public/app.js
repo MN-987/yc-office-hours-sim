@@ -79,7 +79,7 @@
   const MODEL_TO_CQW = 12.2;
 
   // ---------- portraits ----------
-  const placeholder = (name, i) => {
+  const placeholder = (i) => {
     const hue = (i * 29 + 8) % 360;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
       <defs>
@@ -93,14 +93,14 @@
       <ellipse cx="100" cy="92" rx="30" ry="37" fill="url(#sk)"/>
       <path d="M70 86 C68 58 84 50 100 50 C118 50 133 58 130 86 C126 70 116 64 100 64 C86 64 74 70 70 86Z" fill="hsl(${(i * 13) % 40},20%,${10 + (i % 3) * 8}%)"/>
       </g>
-      <rect x="62" y="166" width="76" height="14" rx="2" fill="rgba(0,0,0,0.55)"/>
-      <text x="100" y="176.5" text-anchor="middle" font-family="Arial" font-weight="700" font-size="9" letter-spacing="1.5" fill="#e9e3dc">${name.toUpperCase()}</text>
     </svg>`;
     return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   };
 
-  const faces = (window.CHAMBER_FACES || []).slice(0, 12);
-  while (faces.length < 12) faces.push({ name: `Mentor ${String(faces.length + 1).padStart(2, "0")}` });
+  // Roster: the mentor library from the server, falling back to faces.js placeholders.
+  const fallback = (window.CHAMBER_FACES || []).map((f, i) => ({ id: i, name: f.name, image: f.src, persona: f.persona }));
+  let roster = fallback.length ? fallback : Array.from({ length: 12 }, (_, i) => ({ id: i, name: `Mentor ${String(i + 1).padStart(2, "0")}` }));
+  let slots = [];
 
   const layoutFace = (el, f) => {
     const unit = (stage.clientWidth / 100) * MODEL_TO_CQW;
@@ -116,17 +116,41 @@
     layoutFace(el, f);
     const inner = document.createElement("div");
     inner.className = "face-inner";
-    const fallback = placeholder(faces[i].name, i);
-    inner.style.backgroundImage = fallback;
-    if (faces[i].src) {
-      const img = new Image();
-      img.onload = () => { inner.style.backgroundImage = `url("${faces[i].src}")`; };
-      img.src = faces[i].src;
-    }
-    el.appendChild(inner);
+    const label = document.createElement("span");
+    label.className = "face-name";
+    el.append(inner, label);
     solid.appendChild(el);
     return el;
   });
+
+  const paint = (i, mentor) => {
+    const [inner, label] = faceEls[i].children;
+    label.textContent = mentor.name;
+    inner.style.backgroundImage = placeholder(roster.indexOf(mentor));
+    if (!mentor.image) return;
+    const img = new Image();
+    img.onload = () => { if (slots[i] === mentor) inner.style.backgroundImage = `url("${mentor.image}")`; };
+    img.src = mentor.image;
+  };
+
+  const shuffle = (list) => {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+
+  // Put `chosen` on face `at` and fill the other faces with different mentors (repeating only if there are fewer than 12).
+  const fillSlots = (chosen, at) => {
+    const pool = shuffle(roster.filter((m) => m !== chosen));
+    slots = faceEls.map((_, i) => (chosen && i === at ? chosen : pool.shift() ?? roster[i % roster.length]));
+    slots.forEach((m, i) => paint(i, m));
+  };
+
+  fillSlots();
+  fetch("/api/mentors")
+    .then((r) => (r.ok ? r.json() : []))
+    .then((list) => { if (Array.isArray(list) && list.length) { roster = list; fillSlots(); } })
+    .catch(() => {});
 
   new ResizeObserver(() => faceEls.forEach((el, i) => layoutFace(el, faceDefs[i]))).observe(stage);
 
@@ -138,13 +162,47 @@
   let phase = "idle";
   let phaseStart = 0;
   let spinSpeed = 0;
-  let landFrom = null, landTo = null, target = -1;
+  let landFrom = null, landTo = null, target = -1, chosen = null, swapped = true;
   const IDLE_SPEED = reducedMotion ? 0 : 0.35;
   const SPIN_MS = 2600, LAND_MS = 1700;
   let axis = norm([0.35, 1, 0.12]);
   let last = performance.now();
 
   const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+  const unlockBtn = document.getElementById("unlock");
+  const grab = document.getElementById("grab");
+  const viewNormalZ = (i) => {
+    const [w, x, y, z] = q, n = faceDefs[i].n;
+    return 2 * (x * z - w * y) * n[0] + 2 * (y * z + w * x) * n[1] + (1 - 2 * (x * x + y * y)) * n[2];
+  };
+  const frontFace = () => faceEls.reduce((best, _, i) => (viewNormalZ(i) > viewNormalZ(best) ? i : best), 0);
+
+  // ---------- manual spin state ----------
+  const LOCK_HOLD_S = 1, STILL_SPEED = 0.25, SNAP_MS = 450, DRAG_RAD_PER_PX = 0.009;
+  let dragging = false, pointerId = null, lastPt = null, lastMoveAt = 0;
+  let omega = [0, 0, 0];
+  let stillFor = 0;
+  let landMs = LAND_MS;
+  const backFaces = new Set();
+
+  const setLockProgress = (k) => {
+    stage.style.setProperty("--lock", String(k));
+    stage.classList.toggle("locking", k > 0);
+  };
+
+  // Faces that turn fully away are re-dealt with partners not currently showing, so a manual spin reaches everyone.
+  const redealBackFaces = () => {
+    if (roster.length <= faceEls.length) return;
+    faceEls.forEach((_, i) => {
+      const back = viewNormalZ(i) < -0.7;
+      if (back && !backFaces.has(i)) {
+        const offDeck = roster.filter((m) => !slots.includes(m));
+        slots[i] = offDeck[Math.floor(Math.random() * offDeck.length)];
+        paint(i, slots[i]);
+      }
+      if (back) backFaces.add(i); else backFaces.delete(i);
+    });
+  };
 
   const frame = (now) => {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -154,17 +212,36 @@
     if (phase === "idle") {
       axis = norm([0.35 + 0.25 * Math.sin(now / 4000), 1, 0.12 + 0.2 * Math.cos(now / 5300)]);
       q = qNorm(qMul(qAxis(axis, IDLE_SPEED * dt), q));
+    } else if (phase === "manual") {
+      if (dragging) {
+        if (now - lastMoveAt > 120) omega = [0, 0, 0];
+      } else {
+        const speed = Math.hypot(...omega);
+        if (speed > 1e-4) q = qNorm(qMul(qAxis(scale(omega, 1 / speed), speed * dt), q));
+        omega = scale(omega, Math.exp(-2.2 * dt));
+      }
+      redealBackFaces();
+      stillFor = Math.hypot(...omega) < STILL_SPEED ? stillFor + dt : 0;
+      const front = frontFace();
+      faceEls.forEach((el, i) => el.classList.toggle("candidate", i === front && stillFor > 0.15));
+      setLockProgress(Math.min(1, stillFor / LOCK_HOLD_S));
+      if (stillFor >= LOCK_HOLD_S) {
+        target = front;
+        dragging = false;
+        faceEls.forEach((el) => el.classList.remove("candidate"));
+        setLockProgress(0);
+        phase = "land"; phaseStart = now; landMs = SNAP_MS; landFrom = q; landTo = frontOf(target);
+      }
     } else if (phase === "spin") {
       const k = t / SPIN_MS;
       spinSpeed = 14 * Math.sin(Math.PI * Math.min(1, k * 0.85)) + 3;
       q = qNorm(qMul(qAxis(axis, spinSpeed * dt), q));
-      if (t >= SPIN_MS) { phase = "land"; phaseStart = now; landFrom = q; landTo = frontOf(target); }
+      if (!swapped && t > 450) { fillSlots(chosen, target); swapped = true; }
+      if (t >= SPIN_MS) { phase = "land"; phaseStart = now; landMs = LAND_MS; landFrom = q; landTo = frontOf(target); }
     } else if (phase === "land") {
-      const k = Math.min(1, t / LAND_MS);
+      const k = Math.min(1, t / landMs);
       q = qSlerp(landFrom, landTo, easeOutCubic(k));
-      if (k >= 1) { phase = "hold"; phaseStart = now; finish(); }
-    } else if (phase === "hold" && t > 4000) {
-      phase = "idle";
+      if (k >= 1) { phase = "locked"; phaseStart = now; finish(); }
     }
 
     solid.style.transform = qToCss(q);
@@ -173,27 +250,92 @@
 
   const finish = () => {
     stage.classList.remove("active");
+    stage.classList.add("locked");
     faceEls[target].classList.add("selected");
-    readout.textContent = `${faces[target].name} selected`;
+    const mentor = slots[target];
+    readout.textContent = `${mentor.name} locked in`;
     readout.classList.add("visible");
     button.disabled = false;
     button.textContent = "Initiate";
+    unlockBtn.hidden = false;
+    stage.dispatchEvent(new CustomEvent("mentor-selected", { detail: { mentorId: mentor.id, name: mentor.name, persona: mentor.persona } }));
   };
+
+  const unlock = () => {
+    if (phase !== "locked") return;
+    stage.classList.remove("locked");
+    stage.dispatchEvent(new CustomEvent("mentor-cleared"));
+    faceEls.forEach((el) => el.classList.remove("selected"));
+    readout.classList.remove("visible");
+    unlockBtn.hidden = true;
+    phase = "idle";
+    phaseStart = performance.now();
+  };
+
+  // ---------- drag to spin ----------
+  grab.addEventListener("pointerdown", (e) => {
+    if (phase === "spin" || phase === "land" || phase === "locked") return;
+    e.preventDefault();
+    grab.setPointerCapture(e.pointerId);
+    pointerId = e.pointerId;
+    dragging = true;
+    lastPt = [e.clientX, e.clientY];
+    lastMoveAt = performance.now();
+    omega = [0, 0, 0];
+    stillFor = 0;
+    phase = "manual";
+    readout.textContent = "Spin, then hold still to lock in";
+    readout.classList.add("visible");
+  });
+
+  grab.addEventListener("pointermove", (e) => {
+    if (!dragging || e.pointerId !== pointerId) return;
+    const now = performance.now();
+    const dx = e.clientX - lastPt[0], dy = e.clientY - lastPt[1];
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.5) return;
+    const ax = [-dy / dist, dx / dist, 0];
+    const angle = dist * DRAG_RAD_PER_PX;
+    q = qNorm(qMul(qAxis(ax, angle), q));
+    const rate = angle / Math.max(0.008, (now - lastMoveAt) / 1000);
+    omega = scale(omega, 0.4).map((v, i) => v + ax[i] * rate * 0.6);
+    lastPt = [e.clientX, e.clientY];
+    lastMoveAt = now;
+  });
+
+  const release = (e) => {
+    if (!dragging || e.pointerId !== pointerId) return;
+    dragging = false;
+    pointerId = null;
+    if (performance.now() - lastMoveAt > 120) omega = [0, 0, 0];
+  };
+  grab.addEventListener("pointerup", release);
+  grab.addEventListener("pointercancel", release);
+
+  unlockBtn.addEventListener("click", unlock);
+  stage.addEventListener("unlock-request", unlock);
 
   button.addEventListener("click", () => {
     if (phase === "spin" || phase === "land") return;
-    faceEls.forEach((el) => el.classList.remove("selected"));
+    unlock();
+    dragging = false;
+    setLockProgress(0);
+    faceEls.forEach((el) => el.classList.remove("selected", "candidate"));
+    stage.dispatchEvent(new CustomEvent("mentor-cleared"));
     readout.classList.remove("visible");
     let next;
     do next = Math.floor(Math.random() * 12); while (next === target);
     target = next;
+    const others = roster.filter((m) => m !== chosen);
+    chosen = (others.length ? others : roster)[Math.floor(Math.random() * (others.length || roster.length))];
+    swapped = false;
     axis = norm([Math.random() - 0.5, 1, Math.random() - 0.5]);
     stage.classList.add("active");
     button.disabled = true;
     button.textContent = "Scanning…";
     phase = reducedMotion ? "land" : "spin";
     phaseStart = performance.now();
-    if (reducedMotion) { landFrom = q; landTo = frontOf(target); }
+    if (reducedMotion) { fillSlots(chosen, target); swapped = true; landMs = LAND_MS; landFrom = q; landTo = frontOf(target); }
   });
 
   requestAnimationFrame(frame);

@@ -1,0 +1,14 @@
+{
+  "name": "@deepseek-ai/dsh-chamber",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Office hours chamber: a mentor-picker UI whose chat runs on a DeepSeek Harness runtime through the SDK client",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "mentor": "node mentor.mjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-sdk-client": "workspace:*"
+  }
+}

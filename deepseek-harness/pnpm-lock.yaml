@@ -364,6 +364,12 @@ importers:
         specifier: 4.6.6
         version: 4.6.6
 
+  apps/chamber:
+    dependencies:
+      '@deepseek-ai/dsh-sdk-client':
+        specifier: workspace:*
+        version: link:../../packages/sdk/client
+
   apps/cli:
     dependencies:
       '@deepseek-ai/cordis':

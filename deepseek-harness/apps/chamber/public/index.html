@@ -58,6 +58,7 @@
           <span class="tube-ring t2"></span>
         </div>
 
+        <div class="grab" id="grab" aria-label="Drag to spin the partners"><span class="lock-ring"></span></div>
         <div class="viewport" id="viewport">
           <div class="solid" id="solid"></div>
           <div class="laser" id="laser"></div>
@@ -78,10 +79,27 @@
 
       <div class="controls">
         <button class="initiate" id="initiate" type="button">Initiate</button>
+        <button class="unlock" id="unlock" type="button" hidden>Unlock</button>
       </div>
+
+      <section class="chat" id="chat" hidden aria-label="Office hours chat">
+        <header class="chat-head">
+          <span class="chat-title" id="chat-title"></span>
+          <span class="chat-actions">
+            <button class="chat-unlock" id="chat-unlock" type="button">Unlock</button>
+            <button class="chat-close" id="chat-close" type="button" aria-label="Close chat">&times;</button>
+          </span>
+        </header>
+        <ol class="chat-log" id="chat-log" aria-live="polite"></ol>
+        <form class="chat-form" id="chat-form">
+          <input class="chat-input" id="chat-input" placeholder="Pitch your idea…" autocomplete="off" maxlength="4000" />
+          <button class="chat-send" id="chat-send" type="submit">Send</button>
+        </form>
+      </section>
     </main>
 
     <script src="faces.js"></script>
     <script src="app.js"></script>
+    <script src="chat.js"></script>
   </body>
 </html>
